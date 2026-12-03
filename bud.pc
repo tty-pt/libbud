@@ -2,9 +2,12 @@ prefix=/usr/local
 exec_prefix=${prefix}
 libdir=${exec_prefix}/lib
 includedir=${prefix}/include
+datadir=${prefix}/share/bud
+wasm_lib=${datadir}/libbud-wasm.a
+cap_js=${datadir}/bud-cap.js
 
 Name: libbud
 Description: Pure-C DOM, SSR, and WASM runtime library
-Version: 1.1.0
+Version: 1.4.4
 Libs: -L${libdir} -lbud
 Cflags: -I${includedir}

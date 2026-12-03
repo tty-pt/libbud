@@ -1,0 +1,9 @@
+# Approved bud WASM ABI exports (passed to libstele wasm-audit.sh via --allow-exports)
+bud_app_mount
+bud_app_update
+bud_app_unmount
+bud_app_mark_dirty
+bud_app_flush
+bud_app_dispatch
+bud_app_render
+bud_patch_innerhtml

@@ -10,14 +10,13 @@ jobs:
     uses: tty-pt/ci/.github/workflows/all-in-one.yml@main
     with:
       name: libbud
-      publish_to: "deb,apk,rpm,brew,openbsd,winget"
-    secrets:
-      HOST: ${{ secrets.OPENBSD_HOST }}
-      USER: ${{ secrets.OPENBSD_USER }}
-      SSH_KEY: ${{ secrets.OPENBSD_SSH_KEY }}
-      GPG_PRIVATE_KEY: ${{ secrets.OPENBSD_GPG_PRIVATE_KEY }}
-      GPG_PASSPHRASE: ${{ secrets.OPENBSD_GPG_PASSPHRASE }}
-      GPG_KEYID: ${{ secrets.OPENBSD_GPG_KEY_ID }}
-      ABUILD_PRIVATE_KEY: ${{ secrets.ABUILD_PRIVATE_KEY }}
-      ABUILD_PUBLIC_KEY: ${{ secrets.ABUILD_PUBLIC_KEY }}
-      TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+      run_tests: true
+      deps: "libstele"
+      deps_apk: "libstele"
+      deps_rpm: "libstele"
+      deps_pacman: "libstele"
+      deps_brew: "libstele"
+      deps_openbsd: "libstele"
+      deps_winget_tty: "libstele"
+      publish_to: "deb,apk,rpm,pacman,brew,openbsd,winget,android-lib,ios-lib"
+    secrets: inherit

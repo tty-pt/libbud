@@ -4,7 +4,7 @@
 
 # libbud
 
-[![npm](https://img.shields.io/badge/npm-@ttypt/bud-CB3837?logo=npm)](npm/README.md)
+[![npm](https://img.shields.io/badge/npm-@tty--pt/bud-CB3837?logo=npm)](npm/README.md)
 [![C99](https://img.shields.io/badge/C-C99-555?logo=c)](#)
 [![BSD-2-Clause](https://img.shields.io/badge/License-BSD--2--Clause-blue)](#)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](#)
@@ -53,17 +53,18 @@ The exact same C file compiles to a native `.so` module for server SSR and a bro
 # 1. Native compile for Server-Side Rendering (SSR):
 cc -shared -fPIC -O2 -o mod.so mod.c $(pkg-config --cflags --libs bud)
 
-# 2. WebAssembly compile for browser hydration:
-clang --target=wasm32-wasi -O2 -nostdlib \
+# 2. WebAssembly compile for browser hydration (links installed libbud-wasm.a):
+clang --target=wasm32 -O2 -nostdlib \
   -Wl,--no-entry -Wl,--export=bud_app_render \
-  -I/usr/include/bud -o htdocs/mod.wasm mod.c -lbud
+  $(pkg-config --cflags bud) -o htdocs/mod.wasm mod.c \
+  $(pkg-config --variable=wasm_lib bud)
 ```
 
 ---
 
 ## 2. The 5-Field State Binding Contract
 
-`libbud` uses a declarative 5-field descriptor (`bud_field_desc_t`) to unpack JSON state into C memory without manual parsing:
+`libbud` uses a declarative 5-field descriptor (`bud_field_desc_t`) to unpack JSON state into C memory without manual parsing (backed by `libstele`'s zero-allocation `<ttypt/iso_json.h>` tokenizer):
 
 ```c
 static const bud_field_desc_t state_fields[] = {
@@ -83,51 +84,59 @@ static const bud_field_desc_t state_fields[] = {
 
 ---
 
-## 3. Core API Reference
+## 3. Core API & Subsystems
 
-| Function / Macro | Signature | Description |
+| Header / Tool | Key APIs / Features | Description |
 | :--- | :--- | :--- |
-| `lx_el` / `lx_n` | `lx_el(tag, ...)` | Declarative element node constructor |
-| `lx_text` / `lx_attr` | `lx_text(str)` / `lx_attr(k, v)` | Text and attribute builders |
-| `bud_render_html` | `char *bud_render_html(node)` | Server-side plain HTML string serializer |
-| `bud_render_patch_ops`| `void bud_render_patch_ops(...)` | Emit browser DOM patch stream over WASM |
-| `bud_state_apply` | `int bud_state_apply(state, json, fields, n)` | 5-field table-driven UI state binder |
-| `bud_hydrate` | `void bud_hydrate(root, state)` | Reattach browser event listeners to SSR'd HTML |
-| `wasm_tick` | `void wasm_tick(float dt, int w, int h)` | Continuous 60fps frame loop hook for canvas/WebGL |
+| `<bud/bud.h>` | `bud_element_lit`, `bud_text_lit`, `bud_render_html`, `bud_vdom_diff`, `bud_expand_tree`, `bud_arena_*` | Core VDOM tree, SSR HTML serializer, VDOM differ, chunked bump-allocator arenas, and zero-copy `*_lit` builders |
+| `<bud/bud_jsx.h>` | `lx_el`, `lx_n`, `lx_frag`, `lx_text`, `lx_attr`, `lx_on` | Declarative JSX-style C99 macro builders |
+| `<bud/bud_reconcile.h>` | `bud_host_ops`, `bud_mount_new`, `bud_mount_update`, `bud_mount_flush`, `bud_use_state_raw`, `bud_use_ref_raw`, `bud_use_effect` | Host-agnostic reactive reconciler and hooks usable with browser DOM, `liblamina`, or custom hosts |
+| `<bud/bud_dom_host.h>` | `bud_dom_host_ops`, `BUD_DOM_ROOT_HANDLE`, `bud_dom_dispatch`, `bud_dom_event_payload` | Browser DOM `bud_host_ops` adapter backed by `htdocs/bud-cap.js` |
+| `<bud/bud_state.h>` / `<bud/bud_app.h>` | `bud_state_apply`, `bud_app_set_state` | 5-field table-driven state binder and isomorphic app hooks |
+| `<bud/cx.h>`, `bin/cx`, `bin/cx-lsp` | `cx_transpile`, `cx_write_map_json`, `cx_write_header`, `on*Self`, `on:<literal>[:self]` | `.cx` JSX-in-C transpiler, `cx-lsp` language server (flat metadata index, cross-file resolution, code actions), and `tree-sitter-cx/` grammar |
 
-👉 *For lifecycle hooks (`on-mount`/`on-unmount`), VDOM diffing, and WASM host bridge details, see `include/bud/bud.h`.*
+👉 *Source is organized into focused compilation units (`src/libbud.c`, `src/bud_tpl.c`, `src/bud_render.c`, `src/bud_runtime.c`, `src/bud_json.c`, `src/bud_reconcile.c`, `src/bud_dom_host.c`).*
 
 ---
 
-## 4. Isomorphic Architecture & Hydration
+## 4. Isomorphic Architecture & Browser Capability Bridge
 
 1. **Server-Side Render (SSR)**: The server executes `bud_app_render(state)`, serializing the AST to plain HTML strings. State is injected into `<script type="application/json" id="bud-state">` alongside `#bud-root`.
 2. **Instant Paint**: The browser renders clean HTML immediately with zero layout shift—even if JavaScript or WASM is disabled.
-3. **WASM Hydration**: When `htdocs/*.wasm` loads, `bud_hydrate()` reads `#bud-state`, unpacks the JSON into C structs, and attaches event listeners to existing DOM nodes without re-rendering the tree.
+3. **WASM Capability Bridge (`htdocs/bud-cap.js`)**: Loads alongside `@tty-pt/stele`, exposing `BudWasmBridge.dispatchExport` and `slotBridge` metadata on `stele` capability registration, DOM host operations (`bud_dom_host_ops`), `elToId` reverse lookups, `onAfterDispatch` hooks, event payload propagation, `{ passive: false }` wheel listeners, and unsynced/inactive `<input>.value` synchronization (with WASM exports audited against `wasm-allowed-exports.lst`). Downstream builds can locate `libbud-wasm.a` and `bud-cap.js` via `pkg-config --variable=wasm_lib bud` and `pkg-config --variable=cap_js bud`.
 
 ---
 
 ## 5. Installation & Build
 
 ### Prebuilt Packages
-Prebuilt packages for Linux (APT / Alpine / Arch / Fedora-RHEL), macOS (Homebrew), Windows (winget / MSYS2), and OpenBSD are distributed via [tty.pt packages](https://github.com/tty-pt/ci/blob/main/docs/install.md). Use **libbud** as the package name.
+Prebuilt packages for Linux (APT / Alpine / Arch / Fedora-RHEL), macOS (Homebrew), Windows (winget / MSYS2), OpenBSD, and mobile static sysroots for Android (`https://tty.pt/android/` — `arm64-v8a`, `armeabi-v7a`, `x86_64`) and iOS (`https://tty.pt/ios/` — `libbud.xcframework`) are distributed via [tty.pt packages](https://github.com/tty-pt/ci/blob/main/docs/install.md). Use **libbud** as the package name.
 
 ### Build from Source
+Building from source requires `libstele` (for `<ttypt/iso_json.h>` and the shared `ttypt/include.mk` build rules):
+
 ```sh
-make                  # builds lib/libbud.so + bin/bud_test
-make test             # run in-tree unit and serialization tests
-sudo make install     # install headers and library to system
+make                  # builds lib/libbud.so, bin/cx, bin/cx-lsp, and unit test binaries
+make wasm-lib         # builds linkable lib/libbud-wasm.a for wasm32 consumers
+make test             # runs bud_test, bud_reconcile_test, cx_test, and cx_lsp_test
+make npm-test         # builds and runs @tty-pt/bud + JSX runtime tests
+sudo make install     # installs headers, libbud, libbud-wasm.a, bud-cap.js, bin/cx, bin/cx-lsp, and bud.pc
 ```
 
 ---
 
-## 6. JavaScript & WebAssembly Bindings (@ttypt/bud)
+## 6. JavaScript, TypeScript & JSX Bindings (@tty-pt/bud)
 
 Official Node.js and Browser WebAssembly bindings are colocated in [`npm/`](npm/README.md):
-- **Universal Engine**: Reactive virtual DOM builder (`h`), node diffing (`diffVdom`), and patch operations for isomorphic rendering.
-- **C Development Headers**: Install via `npm install @ttypt/bud` and consume headers from `node_modules/@ttypt/bud/include`.
+```sh
+npm config set @tty-pt:registry https://tty.pt/npm/
+npm install @tty-pt/bud
+```
+- **Universal VDOM & Diffing (`@tty-pt/bud`)**: Virtual DOM builder (`h`), compiled C/WASM diffing (`diffVdom`), and `npm/dist/bud-cap.js` browser capability module (`@tty-pt/bud/cap`).
+- **Automatic JSX Runtime (`@tty-pt/bud/jsx-runtime`)**: React-compatible `jsx`/`jsxs`/`Fragment`, hooks (`useState`, `useReducer`, `useRef`, `useMemo`, `useCallback`, `useEffect`, `memo`), and reconciler (`render`, `flushSync`), with a working TypeScript example in [`npm/examples/jsx-app/`](npm/examples/jsx-app/package.json).
+- **C Development Headers**: Consume headers from `node_modules/@tty-pt/bud/include`.
 
-👉 *For complete TypeScript usage, VDOM diffing guides, and API reference, see [npm/README.md](npm/README.md).*
+👉 *For complete TypeScript usage, JSX runtime setup, and API reference, see [npm/README.md](npm/README.md).*
 
 ## License
 
