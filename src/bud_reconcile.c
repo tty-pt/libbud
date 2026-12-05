@@ -1585,7 +1585,10 @@ static bud_node *bud_reconcile_ssr_expand(const bud_node *node)
 	return out;
 }
 
-static void __attribute__((constructor)) bud_reconcile_register_ssr(void)
+#ifndef BUD_NO_CTOR
+static __attribute__((constructor))
+#endif
+void bud_reconcile_register_ssr(void)
 {
 	bud_ssr_expand_component_hook = bud_reconcile_ssr_expand;
 }

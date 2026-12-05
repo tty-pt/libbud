@@ -479,7 +479,7 @@ void bud_slot_reset(void)
 	g_slot_contrib_count = 0;
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__GNUC__)
 #define BUD_WEAK
 #else
 #define BUD_WEAK __attribute__((weak))
@@ -499,8 +499,10 @@ BUD_WEAK void bud_patch_text(bud_node *node, const char *value)
 	bud_node_set_text_copy(node, value);
 }
 
+#ifndef BUD_EXTERNAL_SET_STATE
 BUD_WEAK void bud_app_set_state(void)
 {
 }
+#endif
 
 
