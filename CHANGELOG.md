@@ -1,3 +1,8 @@
+## [1.4.5] - 2026-12-05
+
+### Changed
+- feat(win64): guard constructors with BUD_NO_CTOR and allow GNU weak symbols on Win32
+
 ## [1.4.4] - 2026-12-02
 
 ### Fixed

@@ -8,6 +8,6 @@ cap_js=${datadir}/bud-cap.js
 
 Name: libbud
 Description: Pure-C DOM, SSR, and WASM runtime library
-Version: 1.4.4
+Version: 1.4.5
 Libs: -L${libdir} -lbud
 Cflags: -I${includedir}
